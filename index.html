@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>糖尿病型判定</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 2fr; /* 入力項目を狭く、計算結果を広く */
+            gap: 20px;
+        }
+        .section {
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        h2 {
+            margin-top: 0;
+            color: #333;
+        }
+        label {
+            display: block;
+            margin: 10px 0 5px;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 5px;
+            margin-bottom: 10px;
+        }
+        .checkbox-group {
+            margin-bottom: 10px;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #f9f9f9;
+            border-radius: 5px;
+        }
+        .reference {
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 20px;
+        }
+        #quickInput {
+            width: 100%;
+            height: 120px;
+            resize: none;
+            padding: 5px;
+            margin-bottom: 10px;
+            font-family: monospace;
+        }
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>糖尿病型判定</h1>
+    <div class="container">
+        <div class="section">
+            <h2>入力項目</h2>
+            <label for="quickInput">簡易入力欄（1行に1つの数字、最大7行）:</label>
+            <textarea id="quickInput" placeholder="例:
+170
+70
+85
+150
+30
+6.5
+110"></textarea>
+            <div class="button-group">
+                <button onclick="fillInputs()">入力</button>
+                <button onclick="clearInputs()">クリア</button>
+            </div>
+            <label>身長 (cm): <input type="number" id="height" placeholder="例: 170" step="0.1"></label>
+            <label>体重 (kg): <input type="number" id="weight" placeholder="例: 70" step="0.1"></label>
+            <label>腹囲 (cm): <input type="number" id="waist" placeholder="例: 85" step="0.1"></label>
+            <label>中性脂肪 (mg/dL): <input type="number" id="triglycerides" placeholder="例: 150" step="1"></label>
+            <label>γ-GTP (IU/L): <input type="number" id="ggt" placeholder="例: 30" step="1"></label>
+            <label>HbA1c (%): <input type="number" id="hba1c" placeholder="例: 6.5" step="0.1"></label>
+            <label>空腹時血糖値 (mg/dL): <input type="number" id="fbs" placeholder="例: 110" step="1"></label>
+            
+            <h3>糖尿病治療薬</h3>
+            <div class="checkbox-group">
+                <label><input type="checkbox" name="med" value="biguanide"> ビグアナイド薬</label>
+                <label><input type="checkbox" name="med" value="thiazolidine"> チアゾリジン薬</label>
+                <label><input type="checkbox" name="med" value="sulfonylurea"> スルホニル尿素薬</label>
+                <label><input type="checkbox" name="med" value="rapid_insulin"> 速攻型インスリン分泌促進薬</label>
+                <label><input type="checkbox" name="med" value="dpp4"> DPP-4阻害薬</label>
+                <label><input type="checkbox" name="med" value="glp1"> GLP-1</label>
+                <label><input type="checkbox" name="med" value="alpha_gi"> αグルコシダーゼ阻害薬</label>
+                <label><input type="checkbox" name="med" value="sglt2"> SGLT2阻害薬</label>
+                <label><input type="checkbox" name="med" value="insulin"> インスリン製剤</label>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>計算結果</h2>
+            <div class="result">
+                <p>BMI: <span id="bmi">-</span></p>
+                <p>FLIスコア: <span id="fli">-</span></p>
+                <p>糖尿病の判定: <span id="diabetes">-</span></p>
+                <p>糖尿病の指導方針: <span id="guidance">-</span></p>
+                <p>脂肪肝の可能性: <span id="fatty_liver">-</span></p>
+            </div>
+        </div>
+    </div>
+    
+    <div class="reference">
+        <h3>参考: 糖尿病治療薬の分類</h3>
+        <p><strong>インスリン抵抗性改善薬:</strong> ビグアナイド薬、チアゾリジン薬</p>
+        <p><strong>インスリン分泌促進薬:</strong> スルホニル尿素薬、速攻型インスリン分泌促進薬、DPP-4阻害薬、GLP-1</p>
+        <p><strong>糖吸収・排泄調整系:</strong> αグルコシダーゼ阻害薬、SGLT2阻害薬</p>
+        <p><strong>インスリン製剤:</strong> インスリン製剤</p>
+    </div>
+
+    <script>
+        const inputs = document.querySelectorAll('input');
+        inputs.forEach(input => input.addEventListener('input', calculate));
+
+        // 簡易入力欄で数字と改行のみ許可
+        document.getElementById('quickInput').addEventListener('input', function(e) {
+            this.value = this.value.replace(/[^0-9.\n]/g, '');
+            const lines = this.value.split('\n');
+            if (lines.length > 7) {
+                this.value = lines.slice(0, 7).join('\n');
+            }
+        });
+
+        // 「入力」ボタン押下時の処理
+        function fillInputs() {
+            const quickInput = document.getElementById('quickInput').value;
+            const lines = quickInput.split('\n').filter(line => line.trim() !== '');
+            
+            const fields = [
+                'height', 'weight', 'waist', 'triglycerides', 
+                'ggt', 'hba1c', 'fbs'
+            ];
+            
+            fields.forEach((field, index) => {
+                const value = lines[index] || '';
+                document.getElementById(field).value = value;
+            });
+
+            calculate();
+        }
+
+        // 「クリア」ボタン押下時の処理
+        function clearInputs() {
+            const fields = [
+                'quickInput', 'height', 'weight', 'waist', 
+                'triglycerides', 'ggt', 'hba1c', 'fbs'
+            ];
+            fields.forEach(field => {
+                document.getElementById(field).value = '';
+            });
+            document.querySelectorAll('input[name="med"]').forEach(checkbox => {
+                checkbox.checked = false;
+            });
+            resetResults();
+        }
+
+        function calculate() {
+            const height = parseFloat(document.getElementById('height').value) / 100; // mに変換
+            const weight = parseFloat(document.getElementById('weight').value);
+            const waist = parseFloat(document.getElementById('waist').value);
+            const triglycerides = parseFloat(document.getElementById('triglycerides').value);
+            const ggt = parseFloat(document.getElementById('ggt').value);
+            const hba1c = parseFloat(document.getElementById('hba1c').value);
+            const fbs = parseFloat(document.getElementById('fbs').value);
+
+            if (!height || !weight || !waist || !triglycerides || !ggt || !hba1c || !fbs) {
+                resetResults();
+                return;
+            }
+
+            // BMI計算
+            const bmi = weight / (height * height);
+            document.getElementById('bmi').textContent = bmi.toFixed(1);
+
+            // FLIスコア計算
+            const fliExp = 0.953 * Math.log(triglycerides) + 0.139 * bmi + 0.718 * Math.log(ggt) + 0.053 * waist - 15.745;
+            const fli = (Math.exp(fliExp) / (1 + Math.exp(fliExp))) * 100;
+            document.getElementById('fli').textContent = fli.toFixed(1);
+
+            // 糖尿病治療薬のチェック
+            const meds = Array.from(document.querySelectorAll('input[name="med"]:checked')).map(cb => cb.value);
+            const insulinResistanceMeds = ['biguanide', 'thiazolidine'];
+
+            // 糖尿病の判定
+            let diabetes = 'インスリン分泌不全（考慮）型';
+            if (bmi >= 25) {
+                diabetes = '肥満合併型';
+            } else if (bmi >= 23 && fli >= 30 && meds.some(med => insulinResistanceMeds.includes(med))) {
+                diabetes = 'インスリン抵抗性優位型';
+            }
+            document.getElementById('diabetes').textContent = diabetes;
+
+            // 糖尿病の指導方針
+            const guidance = (hba1c < 7.3 && fbs < 130) ? '食後高血糖対策を考慮' : '空腹時血糖値がHbA1cへ寄与';
+            document.getElementById('guidance').textContent = guidance;
+
+            // 脂肪肝の可能性
+            let fattyLiver = '';
+            if (fli < 30) {
+                fattyLiver = '脂肪肝の可能性は低い';
+            } else if (fli <= 59) {
+                fattyLiver = '脂肪肝の疑いがある（医療機関での超音波検査を推奨）';
+            } else {
+                fattyLiver = '脂肪肝の可能性が高い（医療機関での超音波検査を推奨）';
+            }
+            document.getElementById('fatty_liver').textContent = fattyLiver;
+        }
+
+        function resetResults() {
+            document.getElementById('bmi').textContent = '-';
+            document.getElementById('fli').textContent = '-';
+            document.getElementById('diabetes').textContent = '-';
+            document.getElementById('guidance').textContent = '-';
+            document.getElementById('fatty_liver').textContent = '-';
+        }
+    </script>
+</body>
+</html>
